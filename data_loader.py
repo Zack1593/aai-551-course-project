@@ -17,8 +17,8 @@ import pandas as pd
 # Constants
 # Paths are relative to the working directory: run scripts, pytest and the
 # notebook from the project root.
-DATASET_PATH = "../dataset/fhs.csv"
-OUTPUT_PATH = "../output"
+DATASET_PATH = "./dataset/fhs.csv"
+OUTPUT_PATH = "./output"
 
 TARGET = "TenYearCHD"
 
