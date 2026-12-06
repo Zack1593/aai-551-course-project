@@ -2,32 +2,39 @@
 models.py - linear and logistic regression models.
 
 Author: Group 15
-Date: 2026-12
+Date: 2026-11
 Description:
+    2 Models: linear and logistic regression
     statsmodels fits the models and computes the statistics
     summary(): standard errors, test statistics, p-values and AIC.
-    The classes here give both models the same simple interface.
-    The module also has VIF and two AIC feature selection functions
+    Two models have the same interface.
+    VIF and two AIC feature selection functions
     (stepwise and recursive backward elimination).
 """
 
 import math
+from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
+from matplotlib.backends.backend_pdf import PdfPages
 from statsmodels.stats.outliers_influence import variance_inflation_factor
+
+from data_loader import OUTPUT_PATH
+
 
 # ================================ Helpers
 def sigmoid(z):
-    """Logistic function 1 / (1 + e^-z), kept strictly between 0 and 1."""
-    z = np.clip(np.asarray(z, dtype=float), -500, 500)   # avoid overflow in exp
+    """Logistic function 1 / (1 + e^-z), keep between 0 and 1."""
+    z = np.clip(np.asarray(z, dtype=float), -500, 500)  # avoid overflow in exp
     p = 1.0 / (1.0 + np.exp(-z))
     return np.clip(p, 1e-15, 1 - 1e-15)
 
 
 def significance_stars(p):
-    """Return the R-style significance code for a p-value."""
+    """Return the significance code for a p-value."""
     if p < 0.001:
         return "***"
     elif p < 0.01:
@@ -41,6 +48,180 @@ def significance_stars(p):
 
 
 class NotFittedError(RuntimeError):
-    """Raised when a model is used before fit() is called."""
+    """Raised when a model is used before calling fit()"""
 
 
+# ================================ Base class
+class RegressionModel:
+    """Base class will be inherited by linear and logistic models.
+
+    Parameters:
+        features (list of str): Names of the predictor columns
+        target (str): Name of the outcome column
+        name (str, optional): Display name. Default: "target ~ feature1 + feature2 + ...".
+    """
+
+    stat_name = "stat"  # "t" for linear, "z" for logistic
+
+    def __init__(self, features, target="y", name=None):
+        self.features = list(features)
+        if len(self.features) == 0:
+            raise ValueError("A model needs at least one feature.")
+        self.target = target
+        if name is None:
+            name = f"{target} ~ {' + '.join((self.features))}"
+        self.name = name
+
+        # Filled in by fit()
+        self.results = None  # The fitted statsmodels results object
+        self.coef = None  # [intercept, slope1, slope2, ...]
+        self.std_err = None
+        self.stat = None
+        self.p_values = None
+        self.log_likelihood = None
+        self.n_obs = 0
+        self.cv_error = None  # set by evaluation.k_fold_cross_validate
+
+    def clone(self):
+        """Return a new, unfitted model with the same features."""
+        return type(self)(self.features, self.target, self.name)
+
+    @property
+    def param_names(self):
+        """Names of the coefficients: Intercept: features."""
+        return ["Intercept"] + self.features
+
+    def check_fitted(self):
+        """Raise error if fit() has not been called"""
+        if self.coef is None:
+            raise NotFittedError(type(self).__name__ + " is not fitted yet")
+
+    def get_X(self, X):
+        """Return the feature columns of X as a 2D array"""
+        if isinstance(X, pd.DataFrame):
+            X = X[self.features]
+        X = np.asarray(X, dtype=float)
+        if X.ndim == 1:
+            X = X.reshape(-1, 1)
+        if np.isnan(X).any():
+            raise ValueError("X contains missing values.")
+        return X
+
+    def add_intercept(self, X):
+        """Add a column of 1s in front of X."""
+        ones = np.ones((len(X), 1))
+        return np.hstack([ones, X])
+
+    def fit(self, X, y):
+        """Fit the model to features X and outcome y."""
+        X = self.get_X(X)
+        y = np.asarray(y, dtype=float)
+        design = self.add_intercept(X)
+
+        self.n_obs = len(y)
+        self.x_mean = X.mean(axis=0)  # For risk calculator
+        self.x_std = X.std(axis=0, ddof=1)  # For standardized coefficients
+        self.y_std = np.std(y, ddof=1)
+
+        # Each subclass picks the model
+        self.results = self.fit_statsmodels(design, y)
+
+        # statsmodels computed the coefficient table
+        self.coef = np.asarray(self.results.params)
+        self.std_err = np.asarray(self.results.bse)
+        self.stat = np.asarray(self.results.tvalues)  # t (OLS) or z (logit)
+        self.p_values = np.asarray(self.results.pvalues)
+        self.log_likelihood = self.results.llf
+        self.save_extra_results(y)
+        return self
+
+    # Functions will be implemented in subclasses
+    def fit_statsmodels(self, design, y):
+        """Fit and return a statsmodels result object"""
+        raise NotImplementedError
+
+    def save_extra_results(self, y):
+        """Store model-specific statistics"""
+
+    def predict(self, X):
+        """Return predictions"""
+        raise NotImplementedError
+
+    @property
+    def coefficients(self):
+        """Dictionary of coefficient name: estimate"""
+        self.check_fitted()
+        return dict(zip(self.param_names, self.coef))
+
+    def n_aic_params(self):
+        """Number of parameters counted by AIC"""
+        return len(self.param_names)
+
+    @property
+    def aic(self):
+        """Akaike information criterion: -2 * log-likelihood + 2 * (number of parameters)"""
+        self.check_fitted()
+        return -2 * self.log_likelihood + 2 * self.n_aic_params()
+
+    def standardized_coefficients(self):
+        """Slope for a one-standard-deviation change in each feature"""
+        self.check_fitted()
+        result = {}
+        for i in range(len(self.features)):
+            result[self.features[i]] = self.coef[i + 1] * self.x_std[i]
+        return result
+
+    def summary(self):
+        """Return the coefficient table as a DataFrame."""
+        self.check_fitted()
+        table = pd.DataFrame({
+            "estimate": self.coef,
+            "std_error": self.std_err,
+            f"{self.stat_name}_value": self.stat,
+            "p_value": self.p_values,
+        }, index=self.param_names)
+        table.index.name = "term"
+        return table
+
+    def fit_statistics(self):
+        """Numbers printed under the table"""
+        return ["n = " + str(self.n_obs), f"AIC = {self.aic:.2f}"]
+
+    def __str__(self):
+        """Print the model"""
+        if self.coef is None:
+            return f"{type(self).__name__} ({self.name}) not fitted"
+        header = f"{'term':<16}{'estimate':>12}{'std.err':>12}{self.stat_name + ' value':>10}{'p-value':>12}"
+        line = "-" * (len(header) + 4)
+        lines = [type(self).__name__ + ": " + self.name, header, line]
+        for i in range(len(self.coef)):
+            stars = significance_stars(self.p_values[i])
+            lines.append(f"{self.param_names[i]:<16}{self.coef[i]:>12.5f}{self.std_err[i]:>12.5f}"
+                         f"{self.stat[i]:>10.3f}{self.p_values[i]:>12.4g} {stars}")
+        lines.append(line)
+        lines.append(" | ".join(self.fit_statistics()))
+        lines.append("Significant codes: *** <0.001  ** <0.01  * <0.05  . <0.1")
+        return "\n".join(lines)
+
+    def __eq__(self, other):
+        """Models are equal if they have the same features and coefficients."""
+        if type(self) != type(other):
+            return False
+        if set(self.features) != set(other.features):
+            return False
+        if self.coef is None or other.coef is None:
+            return self.coef is None and other.coef is None
+        a = self.coefficients
+        b = other.coefficients
+        for name in a:
+            if not math.isclose(a[name], b[name], rel_tol=1e-6, abs_tol=1e-9):
+                return False
+        return True
+
+    def __lt__(self, other):
+        """A model is less than another if its cross-validated error is lower
+        """
+        # If cross-validation has not been run, AIC is compared
+        if self.cv_error is not None and other.cv_error is not None:
+            return self.cv_error < other.cv_error
+        return self.aic < other.aic

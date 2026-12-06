@@ -177,8 +177,8 @@ def plot_residual_diagnostics(model, out_dir, filename="residual_diagnostics.png
 
     Residuals vs fitted, normal Q-Q, scale-location, residuals vs leverage.
     """
-    fitted, resid = model.fitted_values_, model.residuals_
-    std_resid, lev = model.std_residuals_, model.leverage_
+    fitted, resid = model.fitted_values, model.residuals
+    std_resid, lev = model.std_residuals, model.leverage
     point = {"s": 8, "alpha": 0.35, "color": BLUE, "edgecolors": "none"}
     with plt.rc_context():
         fig, axes = plt.subplots(2, 2, figsize=(10, 8))
