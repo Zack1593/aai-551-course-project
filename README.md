@@ -308,6 +308,11 @@ the evaluation metrics and figures.
 `models.py` defines model classes and is imported by other project code;
 it does not need to be run as a separate step for the evaluation script
 above.
+<img width="685" height="542" alt="image" src="https://github.com/user-attachments/assets/772d4ba4-394c-43d5-b0c9-c7eb1a200681" />
+<img width="988" height="748" alt="image" src="https://github.com/user-attachments/assets/489a6911-bb70-4733-a9e8-6c434066a56f" />
+<img width="702" height="547" alt="image" src="https://github.com/user-attachments/assets/a8d14064-d16a-4c7e-a593-c94307e97936" />
+<img width="1200" height="877" alt="image" src="https://github.com/user-attachments/assets/1a0cbc52-f778-4b67-a021-17e5aecc8bec" />
+
 
 ## 10. Understanding the Evaluation Metrics
 
@@ -364,20 +369,7 @@ in `eda.py`, but those figures are only generated when the corresponding
 functions are called with an appropriate fitted model or odds-ratio
 table.
 
-## 12. Limitations
-
--   This project is intended for academic analysis and demonstration,
-    not clinical use.
--   The target classes are imbalanced.
--   The current evaluation workflow should be improved to prevent
-    preprocessing leakage before reporting final test performance.
--   The supplied `models.py` implements OLS linear regression; the
-    classification evaluation is a separate scikit-learn Logistic
-    Regression workflow.
--   Model performance depends on the data split, preprocessing,
-    features, and classification threshold.
-
-## 13. Author and Project Information
+## 12. Author and Project Information
 
 -   Project: Framingham Heart Study -- 10-Year CHD Risk Analysis
 -   Group: Group 15 (as identified in the supplied Python source files)
