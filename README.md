@@ -372,5 +372,6 @@ table.
 ## 12. Author and Project Information
 
 -   Project: Framingham Heart Study -- 10-Year CHD Risk Analysis
--   Group: Group 15 (as identified in the supplied Python source files)
+-   Group: Group 15 
 -   Dataset: Framingham Heart Study CSV supplied with the project
+-   Authors: Zack Gao, Vedhesh Kamaraj, Likith Kanumuri
