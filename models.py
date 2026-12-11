@@ -449,3 +449,48 @@ def stepwise_selection(X, y, candidates, model_class=LinearRegressionModel, targ
             history.append((best_action, best_feature, best_aic))
 
     return in_column_order(current, X), current_aic, history
+
+
+def save_text_to_pdf(text, path, lines_per_page=45):
+    """Write plain text to a PDF file"""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = text.splitlines()
+    with PdfPages(path) as pdf:
+        for start in range(0, len(lines), lines_per_page):
+            page_text = "\n".join(lines[start:start + lines_per_page])
+            fig = plt.figure(figsize=(11, 8.5))  # US letter landscape
+            fig.text(0.05, 0.95, page_text, family="monospace", fontsize=8, va="top")
+            pdf.savefig(fig)
+            plt.close(fig)
+    return path
+
+
+if __name__ == "__main__":
+    # Small demo on test data (known true coefficients).
+    rng = np.random.default_rng(0)
+    n = 1000
+    demo = pd.DataFrame({"x1": rng.normal(size=n), "x2": rng.normal(size=n),
+                         "noise": rng.normal(size=n)})
+    demo["y"] = 2.0 + 1.5 * demo["x1"] - 0.7 * demo["x2"] + rng.normal(scale=0.5, size=n)
+    demo["event"] = rng.binomial(1, sigmoid(-0.5 + 1.2 * demo["x1"]))
+
+    ols = LinearRegressionModel(["x1", "x2", "noise"], "y").fit(demo, demo["y"])
+    logit = LogisticRegressionModel(["x1", "x2"], "event").fit(demo, demo["event"])
+    kept = backward_eliminate(["x1", "x2", "noise"], demo, demo["y"])[0]
+
+    # Build the report, print and save to PDF
+    parts = [
+        str(ols),
+        "",
+        str(logit),
+        "",
+        f"Odds ratios: {logit.odds_ratios()}",
+        "VIF:",
+        str(compute_vif(demo, ["x1", "x2", "noise"])),
+        f"Backward elimination keeps: {kept}",
+    ]
+    report = "\n".join(parts)
+    print(report)
+    save_text_to_pdf(report, f"{OUTPUT_PATH}/model_demo_results.pdf")
+    print("\nPdf saved to ./output")
