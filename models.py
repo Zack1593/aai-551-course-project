@@ -360,3 +360,92 @@ def fit_aic(model_class, features, X, y, target):
     model = model_class(in_column_order(features, X), target)
     model.fit(X, y)
     return model.aic
+
+
+def backward_eliminate(features, X, y, model_class=LinearRegressionModel, target="y",
+                       current_aic=None, history=None):
+    """Recursive backward elimination by AIC.
+
+    Try removing each feature.
+    If the best removal lowers AIC, remove that feature and call the function again on the smaller set.
+    Stop when no removal improves AIC.
+
+    Returns
+        selected_features,
+        final_aic,
+        history: list of (removed_feature, aic_after_removal)
+    """
+    features = set(features)
+    if history is None:
+        history = []
+    if current_aic is None:
+        current_aic = fit_aic(model_class, features, X, y, target)
+    if len(features) == 1:  # base case: only one feature left
+        return in_column_order(features, X), current_aic, history
+
+    # Find the feature with removal gives the lowest AIC
+    best_feature = None
+    best_aic = math.inf
+    for feature in features:
+        aic = fit_aic(model_class, features - {feature}, X, y, target)  # set difference
+        if aic < best_aic:
+            best_feature = feature
+            best_aic = aic
+
+    if best_aic >= current_aic:  # base case: no improvement
+        return in_column_order(features, X), current_aic, history
+
+    history.append((best_feature, best_aic))
+    return backward_eliminate(features - {best_feature}, X, y, model_class, target, best_aic, history)
+
+
+def stepwise_selection(X, y, candidates, model_class=LinearRegressionModel, target="y", start=None):
+    """Stepwise AIC selection in both directions
+
+    Each round try adding every unused feature and dropping every current feature,
+    then makes the single change that lowers AIC the most.
+    While loop stops when no change lowers AIC.
+
+    Returns:
+        selected_features
+        final_aic
+        history: list of (action, feature, aic)
+    """
+    all_features = set(candidates)
+    if start is None:
+        current = set(all_features)
+    else:
+        current = set(start)
+    current_aic = fit_aic(model_class, current, X, y, target)
+    history = []
+
+    improved = True
+    while improved:
+        best_action = None
+        best_feature = None
+        best_aic = current_aic
+
+        # Try add each feature not in the model
+        for feature in all_features - current:
+            aic = fit_aic(model_class, current | {feature}, X, y, target)  # set union
+            if aic < best_aic:
+                best_action, best_feature, best_aic = "add", feature, aic
+
+        # Try drop each feature in the model
+        if len(current) > 1:
+            for feature in current:
+                aic = fit_aic(model_class, current - {feature}, X, y, target)
+                if aic < best_aic:
+                    best_action, best_feature, best_aic = "drop", feature, aic
+
+        if best_action is None:
+            improved = False
+        else:
+            if best_action == "add":
+                current.add(best_feature)
+            else:
+                current.remove(best_feature)
+            current_aic = best_aic
+            history.append((best_action, best_feature, best_aic))
+
+    return in_column_order(current, X), current_aic, history
