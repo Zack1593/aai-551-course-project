@@ -278,3 +278,56 @@ class LinearRegressionModel(RegressionModel):
                 f"sigma = {math.sqrt(self.sigma2):.3f}",
                 f"F = {self.f_stat:.2f} (p = {self.f_p_value:.3g})",
                 f"AIC = {self.aic:.2f}"]
+
+
+# ================================ Logistic regression
+class LogisticRegressionModel(RegressionModel):
+    """
+    Logistic regression for a 0/1 outcome.
+    Uses statsmodels Logit, fitted by maximum likelihood
+    """
+
+    stat_name = "z"
+    max_iter = 100
+
+    def fit_statsmodels(self, design, y):
+        """Fit logistic regression."""
+        if not set(np.unique(y)) <= {0.0, 1.0}:
+            raise ValueError("Logistic regression needs a 0/1 outcome.")
+        return sm.Logit(y, design).fit(method="newton", maxiter=self.max_iter, disp=False)
+
+    def save_extra_results(self, y):
+        """Store deviance, pseudo R-squared and convergence information."""
+        res = self.results
+        self.converged = res.mle_retvals["converged"]
+        self.n_iter = res.mle_retvals["iterations"]
+        self.deviance = -2 * res.llf
+        self.null_deviance = -2 * res.llnull
+        self.pseudo_r2 = res.prsquared  # McFadden R²
+        self.fitted_values = np.asarray(res.predict())
+
+    def predict_proba(self, X):
+        """Return the probability that the outcome is 1 for each row of X."""
+        self.check_fitted()
+        prob = self.results.predict(self.add_intercept(self.get_X(X)))
+        return np.clip(prob, 1e-15, 1 - 1e-15)
+
+    def predict(self, X, threshold=0.5):
+        """Return 0/1 predictions: 1 when the probability is at least threshold."""
+        if threshold <= 0 or threshold >= 1:
+            raise ValueError("threshold must be between 0 and 1.")
+        return (self.predict_proba(X) >= threshold).astype(int)
+
+    def odds_ratios(self):
+        """Dictionary of feature: odds ratio, exp(coefficient)."""
+        self.check_fitted()
+        return {name: math.exp(b) for name, b in self.coefficients.items() if name != "Intercept"}
+
+    def fit_statistics(self):
+        """Numbers printed under the coefficient table."""
+        return ["n = " + str(self.n_obs),
+                f"null deviance = {self.null_deviance:.2f}",
+                f"residual deviance = {self.deviance:.2f}",
+                f"McFadden R-squared = {self.pseudo_r2:.4f}",
+                f"AIC = {self.aic:.2f}",
+                f"iterations = {self.n_iter}"]
