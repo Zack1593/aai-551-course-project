@@ -331,3 +331,32 @@ class LogisticRegressionModel(RegressionModel):
                 f"McFadden R-squared = {self.pseudo_r2:.4f}",
                 f"AIC = {self.aic:.2f}",
                 f"iterations = {self.n_iter}"]
+
+
+# ================================ Multicollinearity & feature selection
+def compute_vif(df, cols):
+    """Variance inflation factor (VIF) for each column.
+    VIF = 1 / (1 - R-squared)
+    A VIF above 5 suggests that column is strongly collinear
+    """
+    cols = list(cols)
+    if len(cols) < 2:
+        raise ValueError("VIF needs at least two columns.")
+    # Intercept column is required
+    design = sm.add_constant(df[cols].to_numpy(dtype=float), has_constant="add")
+    vifs = {}
+    for i in range(len(cols)):
+        vifs[cols[i]] = variance_inflation_factor(design, i + 1)
+    return pd.Series(vifs, name="VIF").sort_values(ascending=False)
+
+
+def in_column_order(features, X):
+    """Return the list of features. In the same order as X."""
+    return [col for col in X.columns if col in features]
+
+
+def fit_aic(model_class, features, X, y, target):
+    """Fit a model on the given features. Return AIC."""
+    model = model_class(in_column_order(features, X), target)
+    model.fit(X, y)
+    return model.aic
