@@ -9,8 +9,6 @@ Purpose: Descriptive statistics, group summaries and every figure CardioRisk
          forest plot. Each plotting function returns the matplotlib Figure
 """
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import Iterable
 
@@ -18,7 +16,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
-from matplotlib.colors import LinearSegmentedColormap
 from scipy import stats
 
 from data_loader import BINARY_COLUMNS, CONTINUOUS_COLUMNS, OUTPUT_PATH, TARGET
@@ -26,22 +23,18 @@ from data_loader import BINARY_COLUMNS, CONTINUOUS_COLUMNS, OUTPUT_PATH, TARGET
 FIGURE_DIR = f"{OUTPUT_PATH}/figures"
 
 # Color themes
-
 MUTED = "#808080"
 AXIS = "#c0c0b0"
 SURFACE = "#f0f0f0"
 BLUE, ORANGE, RED = "#2070e0", "#e06030", "#e04040"
 NEUTRAL = "#f0f0f0"
 
-#: Fixed colour per outcome group
+# Binary colors
 GROUP_COLORS = {0: BLUE, 1: ORANGE}
 GROUP_LABELS = {0: "No CHD", 1: "CHD"}
 
-# Correlation theme
-DIVERGING_CMAP = LinearSegmentedColormap.from_list("cardiorisk_div", [BLUE, NEUTRAL, RED])
 
-
-def save(fig: plt.Figure, out_dir: str | Path | None, filename: str):
+def save(fig: plt.Figure, out_dir, filename):
     """Save fig as a PNG in out_dir if a directory was given."""
     if out_dir is None:
         return
@@ -50,7 +43,7 @@ def save(fig: plt.Figure, out_dir: str | Path | None, filename: str):
     fig.savefig(out_dir / filename, dpi=150, bbox_inches="tight")
 
 
-def grid(n: int, ncols: int = 4, cell: tuple[float, float] = (3.2, 2.6)):
+def grid(n, ncols: int = 4, cell = (3.2, 2.6)):
     """Create a grid of subplots big enough for n panels; hide the extras."""
     nrows = int(np.ceil(n / ncols))
     fig, axes = plt.subplots(nrows, ncols, figsize=(cell[0] * ncols, cell[1] * nrows))
@@ -70,8 +63,8 @@ def descriptive_stats(df: pd.DataFrame) -> pd.DataFrame:
     return table.round(3)
 
 
-def group_summary(df: pd.DataFrame, by: str = TARGET,
-                  cols: Iterable[str] = CONTINUOUS_COLUMNS) -> pd.DataFrame:
+def group_summary(df: pd.DataFrame, by = TARGET,
+                  cols = CONTINUOUS_COLUMNS) -> pd.DataFrame:
     """Mean of each variable by outcome group, plus a Welch t-test p-value."""
     cols = list(cols)
     means = df.groupby(by)[cols].mean().T
@@ -158,7 +151,7 @@ def plot_correlation_heatmap(df, out_dir=None, cols=None):
     with plt.rc_context():
         fig, ax = plt.subplots(figsize=(10, 8.5))
         # seaborn picks white or dark annotation text from each cell's luminance.
-        sns.heatmap(corr, ax=ax, cmap=DIVERGING_CMAP, vmin=-1, vmax=1, center=0,
+        sns.heatmap(corr, ax=ax, cmap="coolwarm", vmin=-1, vmax=1, center=0,
                     annot=True, fmt=".2f", annot_kws={"fontsize": 6.5},
                     square=True, linewidths=0.5, linecolor=SURFACE,
                     cbar_kws={"shrink": 0.8, "label": "Pearson r"})
@@ -173,7 +166,7 @@ def plot_correlation_heatmap(df, out_dir=None, cols=None):
 
 # Model figures
 def plot_residual_diagnostics(model, out_dir, filename="residual_diagnostics.png"):
-    """R-style 2x2 diagnostics for a fitted class: LinearRegressionModel.
+    """2x2 diagnostics for a fitted class: LinearRegressionModel.
 
     Residuals vs fitted, normal Q-Q, scale-location, residuals vs leverage.
     """
@@ -206,43 +199,6 @@ def plot_residual_diagnostics(model, out_dir, filename="residual_diagnostics.png
                      fontsize=12)
         fig.tight_layout()
     save(fig, out_dir, filename)
-    return fig
-
-
-def plot_roc_curves(curves, out_dir):
-    """Plot ROC curves. curves maps label (fpr, tpr, auc)"""
-    palette = [BLUE, ORANGE, "#1baf7a", "#eda100"]
-    with plt.rc_context():
-        fig, ax = plt.subplots(figsize=(5.5, 5))
-        ax.plot([0, 1], [0, 1], color=AXIS, linewidth=1, linestyle="--", label="Chance (AUC = 0.50)")
-        for color, (label, (fpr, tpr, auc)) in zip(palette, curves.items()):
-            ax.plot(fpr, tpr, color=color, label=f"{label} (AUC = {auc:.3f})")
-        ax.set(xlim=(0, 1), ylim=(0, 1.01), xlabel="False-positive rate (1 − specificity)",
-               ylabel="True-positive rate (sensitivity)", title="ROC curve — 10-year CHD")
-        ax.legend(loc="lower right")
-        fig.tight_layout()
-    save(fig, out_dir, "roc_curve.png")
-    return fig
-
-
-def plot_odds_ratios(table: pd.DataFrame, out_dir):
-    """Forest plot of odds ratios with confidence intervals (log scale)."""
-    low_col = next(c for c in table.columns if c.endswith("_low"))
-    high_col = next(c for c in table.columns if c.endswith("_high"))
-    tbl = table.sort_values("odds_ratio")
-    y = np.arange(len(tbl))
-    with plt.rc_context():
-        fig, ax = plt.subplots(figsize=(7, 0.45 * len(tbl) + 1.5))
-        ax.axvline(1, color=MUTED, linewidth=1, linestyle="--")
-        ax.hlines(y, tbl[low_col], tbl[high_col], color=BLUE, linewidth=2)
-        ax.scatter(tbl["odds_ratio"], y, s=36, color=BLUE, edgecolors=SURFACE, linewidths=1.5, zorder=3)
-        ax.set_xscale("log")
-        ax.set_yticks(y, tbl.index)
-        ax.grid(axis="y", visible=False)
-        ax.set(xlabel="Odds ratio per one-unit increase (log scale)",
-               title="Odds ratios for 10-year CHD (95% CI)")
-        fig.tight_layout()
-    save(fig, out_dir, "odds_ratios.png")
     return fig
 
 

@@ -1,165 +1,126 @@
-
 """
 Evaluation.py
-Author: Group 15: likith Kanumuri
-Date: 2026-11
-Model Evaluation section to evaluate how accurately your Logistic Regression model predicts whether a person will develop coronary heart disease (CHD).
+Author: Group 15: likith Kanumuri, Zack Gao
+Date: 2026-12
+Purpose: Model-evaluation:
+        k-fold cross-validation,
+        RMSE / R-squared for linear models,
+        accuracy / sensitivity for logistic models,
+        CSV export of model results.
 """
 
-from pathlib import Path
-
-import matplotlib.pyplot as plt
+import math
+import numpy as np
 import pandas as pd
 
-from sklearn.model_selection import train_test_split
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import StandardScaler
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import (
-    accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
-    roc_auc_score,
-    confusion_matrix,
-    classification_report,
-    ConfusionMatrixDisplay,
-    RocCurveDisplay
-)
-
-from data_loader import (
-    load_data,
-    clean_data,
-    PREDICTORS,
-    TARGET,
-    OUTPUT_PATH
-)
+from data_loader import PREDICTORS, TARGET, clean_data, load_data
+from temp.models_final import LogisticRegressionModel
 
 
-def evaluate_model():
+# Fold generation
+def kfold_indices(n, k=10, shuffle=True, seed=42):
+    """(train_idx, test_idx) k-fold cross-validation.
 
-    # 1. Load and clean dataset
-    df = clean_data(load_data())
+    Generator: each fold is produced only when the caller asks for it.
+    Fold sizes differ by at most one.
+    """
+    if not 2 <= k <= n:
+        raise ValueError(f"k must be between 2 and n ({n}); got {k}.")
+    idx = np.random.default_rng(seed).permutation(n) if shuffle else np.arange(n)
+    fold_sizes = np.full(k, n // k)
+    fold_sizes[: n % k] += 1
+    start = 0
+    for size in fold_sizes:
+        test = idx[start:start + size]
+        train = np.concatenate([idx[:start], idx[start + size:]])
+        yield train, test
+        start += size
 
-    X = df[list(PREDICTORS)]
-    y = df[TARGET]
 
-    # 2. Split data into training and testing sets
-    X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
-        test_size=0.20,
-        random_state=42,
-        stratify=y
-    )
+# For Linear Regression
+def regression_metrics(y_true, y_pred):
+    """Return RMSE and R-squared"""
+    y_true = np.asarray(y_true, dtype=float)
+    y_pred = np.asarray(y_pred, dtype=float)
+    resid = y_true - y_pred
+    ss_tot = float(((y_true - y_true.mean()) ** 2).sum())
+    return {
+        "RMSE": math.sqrt(float(np.mean(resid ** 2))),
+        "R-squared": 1 - float(resid @ resid) / ss_tot if ss_tot > 0 else float("nan"),
+    }
 
-    # 3. Build Logistic Regression pipeline
-    model = Pipeline([
-        ("scaler", StandardScaler()),
-        ("logistic", LogisticRegression(
-            max_iter=2000,
-            class_weight="balanced",
-            random_state=42
-        ))
-    ])
 
-    # 4. Train model
-    model.fit(X_train, y_train)
+# Confusion matrix
+def confusion_matrix(y_true, y_pred):
+    """Confusion matrix as a dict."""
+    y_true = np.asarray(y_true).astype(int)
+    y_pred = np.asarray(y_pred).astype(int)
+    return {
+        "tn": int(np.sum((y_true == 0) & (y_pred == 0))),
+        "fp": int(np.sum((y_true == 0) & (y_pred == 1))),
+        "fn": int(np.sum((y_true == 1) & (y_pred == 0))),
+        "tp": int(np.sum((y_true == 1) & (y_pred == 1))),
+    }
 
-    # 5. Generate predictions
-    y_pred = model.predict(X_test)
-    y_prob = model.predict_proba(X_test)[:, 1]
 
-    # 6. Calculate evaluation metrics
-    accuracy = accuracy_score(y_test, y_pred)
-    precision = precision_score(y_test, y_pred, zero_division=0)
-    recall = recall_score(y_test, y_pred, zero_division=0)
-    f1 = f1_score(y_test, y_pred, zero_division=0)
-    auc = roc_auc_score(y_test, y_prob)
+# For Logistic Regression
+def classification_metrics(y_true, prob, threshold = 0.5):
+    """Accuracy, sensitivity (recall) and precision"""
+    y_true = np.asarray(y_true).astype(int)
+    prob = np.clip(np.asarray(prob, dtype=float), 1e-15, 1 - 1e-15)
+    cm = confusion_matrix(y_true, (prob >= threshold).astype(int))
+    total = cm["tn"] + cm["fp"] + cm["fn"] + cm["tp"]
 
-    print("\n========== MODEL EVALUATION ==========")
-    print(f"Accuracy:  {accuracy:.4f}")
-    print(f"Precision: {precision:.4f}")
-    print(f"Recall:    {recall:.4f}")
-    print(f"F1 Score:  {f1:.4f}")
-    print(f"ROC-AUC:   {auc:.4f}")
+    return {
+        "accuracy": (cm["tp"] + cm["tn"]) / total,
+        "sensitivity": cm["tp"] / (cm["tp"] + cm["fn"]),  # Recall
+        "precision": cm["tp"] / (cm["tp"] + cm["fp"]),
+        "log_loss": float(-np.mean(y_true * np.log(prob) + (1 - y_true) * np.log(1 - prob))),
 
-    # 7. Confusion matrix
-    cm = confusion_matrix(y_test, y_pred)
+    }
 
-    print("\nConfusion Matrix:")
-    print(cm)
 
-    # 8. Classification report
-    print("\nClassification Report:")
-    print(classification_report(
-        y_test,
-        y_pred,
-        target_names=["No CHD", "CHD"],
-        zero_division=0
-    ))
+# Cross-validation
+def k_fold_cross_validate(model, X, y, k = 10, threshold = 0.5):
+    """
+    10 fold cross-validation.
 
-    # 9. Save evaluation figures
-    output_dir = Path(OUTPUT_PATH) / "figures"
-    output_dir.mkdir(parents=True, exist_ok=True)
+    Returns:
+    dict: {matricis: {result}}
+    """
+    y = np.asarray(y, dtype=float)
+    X = X.reset_index(drop=True) if isinstance(X, pd.DataFrame) else np.asarray(X)
+    folds: list[dict[str, float]] = []
 
-    # Confusion matrix plot
-    fig, ax = plt.subplots(figsize=(6, 5))
-    ConfusionMatrixDisplay(
-        confusion_matrix=cm,
-        display_labels=["No CHD", "CHD"]
-    ).plot(ax=ax, cmap="Blues", values_format="d")
+    for fold_no, (train, test) in enumerate(kfold_indices(len(y), k, seed=42), start=1):
+        X_train = X.iloc[train]
+        X_test = X.iloc[test]
+        fold_model = model.clone().fit(X_train, y[train])
+        if isinstance(model, LogisticRegressionModel):
+            metrics = classification_metrics(y[test], fold_model.predict_proba(X_test), threshold)
+        else:
+            metrics = regression_metrics(y[test], fold_model.predict(X_test))
+        metrics["fold"] = fold_no
+        folds.append(metrics)
 
-    ax.set_title("Logistic Regression - Confusion Matrix")
-    fig.tight_layout()
-    fig.savefig(output_dir / "confusion_matrix.png", dpi=150)
-    plt.close(fig)
+    frame = pd.DataFrame(folds).set_index("fold")
+    result = {"mean": frame.mean().to_dict(), "std": frame.std().to_dict(), "folds": folds}
+    model.cv_error = result["mean"]["log_loss" if isinstance(model, LogisticRegressionModel) else "RMSE"]
+    return result
 
-    # ROC curve
-    fig, ax = plt.subplots(figsize=(6, 5))
-    RocCurveDisplay.from_predictions(
-        y_test,
-        y_prob,
-        name=f"Logistic Regression (AUC = {auc:.3f})",
-        ax=ax
-    )
 
-    ax.plot([0, 1], [0, 1], "k--", label="Random Classifier")
-    ax.set_title("ROC Curve - 10-Year CHD Prediction")
-    ax.legend()
-    fig.tight_layout()
-    fig.savefig(output_dir / "roc_curve_evaluation.png", dpi=150)
-    plt.close(fig)
-
-    # 10. Save metrics to CSV
-    results = pd.DataFrame({
-        "Metric": [
-            "Accuracy",
-            "Precision",
-            "Recall",
-            "F1 Score",
-            "ROC-AUC"
-        ],
-        "Score": [
-            accuracy,
-            precision,
-            recall,
-            f1,
-            auc
-        ]
-    })
-
-    results.to_csv(
-        Path(OUTPUT_PATH) / "model_evaluation.csv",
-        index=False
-    )
-
-    print("\nEvaluation results saved successfully!")
-    print(f"Figures: {output_dir}")
-    print(f"Metrics: {Path(OUTPUT_PATH) / 'model_evaluation.csv'}")
-
-    return model, results
+# Result formatter
+def cv_table(results):
+    """Format cross-validation result as a mean +- sd table, one row per model"""
+    rows = {}
+    for name, res in results.items():
+        rows[name] = {m: f"{res['mean'][m]:.4f} +- {res['std'][m]:.4f}" for m in res["mean"]}
+    return pd.DataFrame(rows).T
 
 
 if __name__ == "__main__":
-    evaluate_model()
+    df = clean_data(load_data())
+    logit = LogisticRegressionModel(list(PREDICTORS), TARGET).fit(df, df[TARGET])
+    cv = k_fold_cross_validate(logit, df, df[TARGET], k=10, threshold=0.15)
+    print("10-fold CV",
+          {m: round(v, 4) for m, v in cv["mean"].items()})
