@@ -225,3 +225,56 @@ class RegressionModel:
         if self.cv_error is not None and other.cv_error is not None:
             return self.cv_error < other.cv_error
         return self.aic < other.aic
+
+
+# ================================ Linear regression
+class LinearRegressionModel(RegressionModel):
+    """Ordinary least squares regression. Uses statsmodels OLS"""
+
+    stat_name = "t"
+
+    def fit_statsmodels(self, design, y):
+        """Fit ordinary least squares."""
+        return sm.OLS(y, design).fit()
+
+    def save_extra_results(self, y):
+        """Store R-squared, the F test, residuals and diagnostics."""
+        res = self.results
+        self.fitted_values = np.asarray(res.fittedvalues)
+        self.residuals = np.asarray(res.resid)
+        self.sigma2 = res.scale  # estimated error variance
+        self.r_squared = res.rsquared
+        self.adj_r_squared = res.rsquared_adj
+        self.f_stat = res.fvalue
+        self.f_p_value = res.f_pvalue
+
+        # Diagnostics: hat values, standardized residuals, Cook's distance
+        influence = res.get_influence()
+        self.leverage = influence.hat_matrix_diag
+        self.std_residuals = influence.resid_studentized_internal
+        self.cooks_distance = influence.cooks_distance[0]
+
+    def predict(self, X):
+        """Return the predicted value for each row of X."""
+        self.check_fitted()
+        return self.results.predict(self.add_intercept(self.get_X(X)))
+
+    def standardized_coefficients(self):
+        """Beta weights: SD change in y for a one SD change in each feature."""
+        result = super().standardized_coefficients()
+        for name in result:
+            result[name] = result[name] / self.y_std
+        return result
+
+    def n_aic_params(self):
+        """Count the error variance as a parameter."""
+        return len(self.param_names) + 1
+
+    def fit_statistics(self):
+        """Numbers printed under the coefficient table."""
+        return ["n = " + str(self.n_obs),
+                f"R-squared = {self.r_squared:.4f}",
+                f"adj. R-squared = {self.adj_r_squared:.4f}",
+                f"sigma = {math.sqrt(self.sigma2):.3f}",
+                f"F = {self.f_stat:.2f} (p = {self.f_p_value:.3g})",
+                f"AIC = {self.aic:.2f}"]
