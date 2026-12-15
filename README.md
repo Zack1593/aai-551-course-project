@@ -134,7 +134,7 @@ virtual environment, so the notebook uses the packages installed below.
    ```
 5. Register the environment as a Jupyter kernel:
    ```powershell
-   python -m ipykernel install --user --name cardiorisk --display-name "cardio-analysis"
+   python -m ipykernel install --user --name cardio-analysis --display-name "cardio-analysis"
    ```
 6. Install Jupyter (optional if already installed)
    ```powershell
@@ -160,7 +160,7 @@ virtual environment, so the notebook uses the packages installed below.
    ```
 5. Register the environment as a Jupyter kernel (optional if without venv):
    ```bash
-   python -m ipykernel install --user --name cardiorisk --display-name "cardio-analysis"
+   python -m ipykernel install --user --name cardio-analysis --display-name "cardio-analysis"
    ```
 6. Install Jupyter (optional if already installed)
    `python -m pip install notebook`.
