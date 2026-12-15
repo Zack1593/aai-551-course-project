@@ -54,12 +54,11 @@ def grid(n, ncols: int = 4, cell = (3.2, 2.6)):
 
 
 # Tables
-def descriptive_stats(df: pd.DataFrame) -> pd.DataFrame:
-    """Count, mean, SD, quartiles, missing count and skewness for numeric columns."""
+def descriptive_stats(df: pd.DataFrame):
+    """Count, mean, SD, quartiles, missing count"""
     num = df.select_dtypes("number")
     table = num.describe().T
     table["missing"] = num.isna().sum()
-    table["skew"] = num.skew()
     return table.round(3)
 
 
@@ -88,7 +87,7 @@ def plot_histograms(df, out_dir, cols=CONTINUOUS_COLUMNS, bins=30):
             ax.set_title(col)
             ax.set_ylabel("Participants")
             ax.grid(axis="x", visible=False)
-        fig.suptitle("Distributions of clinical measurements", fontsize=13, y=1.01)
+        fig.suptitle("Distributions of numerical measurements", fontsize=13, y=1.01)
         fig.tight_layout()
     save(fig, out_dir, "histograms.png")
     return fig
@@ -111,7 +110,7 @@ def plot_boxplots(df, out_dir, cols=CONTINUOUS_COLUMNS, by=TARGET):
             ax.set_xticks(range(len(levels)), [GROUP_LABELS.get(l, str(l)) for l in levels])
             ax.set(title=col, xlabel="", ylabel="")
             ax.grid(axis="x", visible=False)
-        fig.suptitle("Clinical measurements by 10-year CHD outcome", fontsize=13, y=1.01)
+        fig.suptitle("Numerical measurements by 10-year CHD outcome", fontsize=13, y=1.01)
         fig.tight_layout()
     save(fig, out_dir, "boxplots_by_chd.png")
     return fig
@@ -165,40 +164,42 @@ def plot_correlation_heatmap(df, out_dir=None, cols=None):
 
 
 # Model figures
-def plot_residual_diagnostics(model, out_dir, filename="residual_diagnostics.png"):
-    """2x2 diagnostics for a fitted class: LinearRegressionModel.
+def plot_simple_regression(model, df, out_dir=None, alpha=0.05):
+    """Scatter plot of a simple linear model with its fitted line and confidence band.
 
-    Residuals vs fitted, normal Q-Q, scale-location, residuals vs leverage.
+    Parameters:
+        model (LinearRegressionModel): A fitted model with one feature.
+        df (DataFrame): Data of the model's feature and target columns.
+        out_dir (str, optional): Folder to save the PNG
+        alpha (float): 1 - confidence level of the band around the line (0.05 = 95%).
+
+    Raises:
+        ValueError: If the model has more than one feature.
     """
-    fitted, resid = model.fitted_values, model.residuals
-    std_resid, lev = model.std_residuals, model.leverage
-    point = {"s": 8, "alpha": 0.35, "color": BLUE, "edgecolors": "none"}
+    model.check_fitted()
+    if len(model.features) != 1:
+        raise ValueError("plot_simple_regression needs a model with exactly one feature.")
+    x_col, y_col = model.features[0], model.target
+
+    # Fitted line and its confidence band, evaluated on an even grid of x values
+    x_grid = np.linspace(df[x_col].min(), df[x_col].max(), 200)
+    design = model.add_intercept(x_grid.reshape(-1, 1))
+    band = model.results.get_prediction(design).summary_frame(alpha=alpha)
+    intercept, slope = model.coef
+
     with plt.rc_context():
-        fig, axes = plt.subplots(2, 2, figsize=(10, 8))
-        ax = axes[0, 0]
-        ax.scatter(fitted, resid, **point)
-        ax.axhline(0, color=MUTED, linewidth=1, linestyle="--")
-        ax.set(title="Residuals vs fitted", xlabel="Fitted values", ylabel="Residuals")
+        fig, ax = plt.subplots(figsize=(8, 5.5))
+        ax.scatter(df[x_col], df[y_col], s=8, color=MUTED, alpha=0.25,
+                   edgecolors="none", label="Participants")
+        ax.fill_between(x_grid, band["mean_ci_lower"], band["mean_ci_upper"],
+                        color=BLUE, alpha=0.2, linewidth=0,
+                        label=f"{100 * (1 - alpha):.0f}% confidence band")
+        ax.plot(x_grid, band["mean"], color=BLUE, linewidth=2, label="Fitted line")
 
-        ax = axes[0, 1]
-        (osm, osr), (slope, intercept, _) = stats.probplot(std_resid, dist="norm")
-        ax.scatter(osm, osr, **point)
-        ax.plot(osm, slope * osm + intercept, color=ORANGE, linewidth=1.5)
-        ax.set(title="Normal Q-Q", xlabel="Theoretical quantiles", ylabel="Standardized residuals")
-
-        ax = axes[1, 0]
-        root = np.sqrt(np.abs(std_resid))
-        ax.scatter(fitted, root, **point)
-        ax.set(title="Scale-location", xlabel="Fitted values", ylabel="√|standardized residuals|")
-
-        ax = axes[1, 1]
-        ax.scatter(lev, std_resid, **point)
-        ax.axhline(0, color=MUTED, linewidth=1, linestyle="--")
-        ax.set(title="Residuals vs leverage", xlabel="Leverage", ylabel="Standardized residuals")
-        fig.suptitle(f"Residual diagnostics — {model.name if len(model.name) < 60 else model.target + ' model'}",
-                     fontsize=12)
+        ax.grid(color=SURFACE, linewidth=0.5)
+        ax.legend(loc="upper right")
         fig.tight_layout()
-    save(fig, out_dir, filename)
+    save(fig, out_dir, f"simple_regression_{y_col}_{x_col}.png")
     return fig
 
 

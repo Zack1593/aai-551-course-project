@@ -1,377 +1,271 @@
-# Framingham Heart Study: 10-Year CHD Risk Analysis
+# Cardiovascular Disease Risk Analysis Using Regression in Python
 
-## 1. Project Overview
+AAI 551 course project, Group 15: Vedhesh Kamaraj, Likith Kanumuri, Zack Gao
 
-This project analyzes the Framingham Heart Study dataset and builds
-statistical models to study and predict the risk of developing coronary
-heart disease (CHD) within 10 years.
+---
 
-The dataset contains participant information such as age, smoking
-status, blood pressure, cholesterol, body mass index, glucose, and other
-health-related variables. The target variable is `TenYearCHD`:
+## 1. Project Description
 
--   `0` = No CHD event within 10 years
--   `1` = CHD event within 10 years
+### Overview
 
-The uploaded CSV contains **4,240 rows and 16 columns**: 15 input
-variables and the target variable. The target is imbalanced: 3,596
-records are class 0 and 644 records are class 1.
+Cardiovascular disease is the leading cause of death in the U.S.
+Clinicians and researchers need transparent and efficient models that quantify how patients' features like age, blood pressure, cholesterol, smoking and diabetes change a patient's risk. 
 
-This is an educational data-analysis and prediction project. Its outputs
-are not a medical diagnosis or a substitute for professional medical
-advice.
 
-## 2. Project Files
+We applied a workflow to real data from the Framingham Heart Study. The workflow answers two questions:
 
-Use the following folder structure. Keep the Python files in the project
-root and place the CSV in the `dataset` folder.
+1. **Linear regression:** which clinical factors explain a participant's systolic blood
+   pressure (`sysBP`)?
+2. **Logistic regression:** which factors predict coronary heart disease within 10 years
+   (`TenYearCHD`), and how well can we predict it?
 
-``` text
-cardiorisk-project/
-│
+### Dataset
+
+- **Source:** Framingham heart study dataset on Kaggle:
+  https://www.kaggle.com/datasets/aasheesh200/framingham-heart-study-dataset,
+  saved in this repository as `dataset/fhs.csv`.
+- **Size:** 4,240 participants, 16 columns, made up of 15 predictors and 1 target.
+- **Target:** `TenYearCHD` (0 = no CHD in 10 years, 1 = CHD). The classes are
+  imbalanced: 3,596 participants are 0 and 644 are 1.
+- **Predictors:** `male`, `age`, `education`, `currentSmoker`, `cigsPerDay`, `BPMeds`,
+  `prevalentStroke`, `prevalentHyp`, `diabetes`, `totChol`, `sysBP`, `diaBP`, `BMI`,
+  `heartRate`, `glucose`.
+- **Missing values:** seven columns have gaps (`glucose`, `education`, `BPMeds`,
+  `totChol`, `cigsPerDay`, `BMI`, `heartRate`). The cleaning step fills them with the
+  column median.
+
+### Functionality
+
+| # | Feature | Where |
+|---|---|---|
+| 1 | Load the CSV, check the column schema, report missing values, remove duplicates, fill missing values with medians, save the cleaned CSV | `data_loader.py` |
+| 2 | Exploratory Data Analysis: descriptive statistics, group means with Welch t-tests, histograms, box plots, CHD-rate bar charts, correlation heatmap | `eda.py` |
+| 3 | Simple and multiple linear regression of `sysBP` (statsmodels OLS): coefficient table, R-sqaured, adjusted R-sqaured, F-test, AIC | `models.py` |
+| 4 | Logistic regression of `TenYearCHD`: coefficients, z-tests, p-values, deviance, McFadden R-sqaured | `models.py` |
+| 5 | Multicollinearity check (VIF) and recursive backward elimination by AIC | `models.py` |
+| 6 | 10-fold cross-validation: RMSE and R-squared for linear models; accuracy, sensitivity, precision and log loss for logistic models; compares classification thresholds (0.5 and 0.15) | `evaluation.py` |
+| 7 | Ranking of models: `sorted(models)` puts the model with the lowest cross-validation error first | `models.py` (`__lt__`) |
+| 8 | End-to-end analysis with results and figures | `main.ipynb` |
+
+---
+
+## 2. Project File Structure
+
+```text
+aai-551-course-project/     # Group 15
+├── main.ipynb              # Main notebook
+├── data_loader.py          # Loading, schema checks, cleaning, saving the clean CSV
+├── eda.py                  # Exploratory Data Analysis
+├── models.py               # RegressionModel class and its two subclasses, VIF, feature selection
+├── evaluation.py           # k-fold generator, metrics, cross-validation, results table
+├── tests/
+│   └── test_pytest.py      # Pytest
 ├── dataset/
-│   └── fhs.csv
-│
-├── output/
-│   ├── figures/
+│   └── fhs.csv             # Input dataset
+├── output/                 #### DO NOT REMOVE! ####
 │   ├── framingham_clean.csv
-│   └── model_evaluation.csv
-│
-├── data_loader.py
-├── eda.py
-├── models.py
-├── evaluation.py
-├── .gitignore
+│   ├── model_demo_results.pdf
+│   ├── model_results.csv
+│   └── figures/            #### DO NOT REMOVE! ####
+│       ├── histograms.png
+│       ├── boxplots_by_chd.png
+│       ├── chd_rate_by_factor.png
+│       ├── correlation_heatmap.png
+│       └── simple_regression_sysBP_age.png
+├── requirements.txt        # Python packages to install
 └── README.md
 ```
 
-`output/` and its contents are generated when the relevant scripts are
-run. They do not need to exist before running the project.
-
-### File descriptions
-
-  -----------------------------------------------------------------------
-  File                                Purpose
-  ----------------------------------- -----------------------------------
-  `dataset/fhs.csv`                   Input Framingham dataset.
-
-  `data_loader.py`                    Loads, validates, cleans, and
-                                      optionally saves the dataset.
-
-  `eda.py`                            Produces descriptive statistics,
-                                      group summaries, and
-                                      exploratory/diagnostic plots.
-
-  `models.py`                         Defines a regression-model base
-                                      class and an OLS linear regression
-                                      implementation using Statsmodels.
-
-  `evaluation.py`                     Evaluates a scikit-learn Logistic
-                                      Regression classifier using a
-                                      held-out test set and
-                                      classification metrics.
-
-  `.gitignore`                        Excludes virtual environments, IDE
-                                      files, caches, and the `solutions`
-                                      folder from Git.
-
-  `output/`                           Stores cleaned data, evaluation
-                                      results, and generated figures.
-
-  `README.md`                         Project documentation and
-                                      instructions.
-  -----------------------------------------------------------------------
-
-**Dataset filename:** `data_loader.py` expects the CSV at
-`./dataset/fhs.csv`. If your downloaded file is currently named
-`fhs(1).csv`, rename it to `fhs.csv` and move it into the `dataset`
-folder.
-
-## 3. Dataset and Variables
-
-The project expects these 16 columns:
-
--   `male`
--   `age`
--   `education`
--   `currentSmoker`
--   `cigsPerDay`
--   `BPMeds`
--   `prevalentStroke`
--   `prevalentHyp`
--   `diabetes`
--   `totChol`
--   `sysBP`
--   `diaBP`
--   `BMI`
--   `heartRate`
--   `glucose`
--   `TenYearCHD` (target)
-
-The 15 predictors are all required columns except `TenYearCHD`.
-
-## 4. Data Loading and Cleaning: `data_loader.py`
-
-The data-loading module defines the dataset path, output path, target
-name, predictor columns, binary columns, continuous columns, and
-plausible value ranges.
-
-The main functions are:
-
--   `load_data(path=DATASET_PATH)`: reads the CSV and checks that
-    required columns are present and that the dataset is not empty.
--   `validate_columns(df)`: raises a data-validation error if required
-    columns are missing or the DataFrame is empty.
--   `missing_value_report(df)`: reports missing-value counts and
-    percentages.
--   `find_invalid_rows(df)`: identifies records with values outside
-    configured ranges and records where diastolic blood pressure is
-    greater than or equal to systolic blood pressure.
--   `clean_data(df)`: returns a cleaned copy of the data.
--   `save_clean_data(df, path=...)`: saves the cleaned DataFrame as a
-    CSV file.
-
-The cleaning process: 1. Removes exact duplicate rows. 2. Removes rows
-with implausible values. 3. Handles missing `cigsPerDay` values
-separately: missing values for non-smokers are set to zero, while
-missing values for smokers are filled using the smoker-group median. 4.
-Fills remaining missing numeric values with their column medians. 5.
-Converts binary and education fields back to integer types. 6. Resets
-the DataFrame index and attaches a cleaning report to
-`df.attrs["cleaning_report"]`.
-
-## 5. Exploratory Data Analysis: `eda.py`
-
-The EDA module provides functions that return Matplotlib figures and,
-where an output directory is supplied, save them as image files.
-
-Main functions:
-
--   `descriptive_stats(df)`: calculates descriptive statistics,
-    missing-value counts, and skewness for numeric columns.
--   `group_summary(df)`: summarizes continuous variables by the target
-    outcome and calculates Welch's two-sample t-test p-values when there
-    are two outcome groups.
--   `plot_histograms(df, out_dir)`: plots distributions of continuous
-    variables.
--   `plot_boxplots(df, out_dir)`: compares continuous variables by CHD
-    outcome.
--   `plot_bar_charts(df, out_dir)`: plots CHD rates across binary
-    risk-factor groups.
--   `plot_correlation_heatmap(df, out_dir)`: displays Pearson
-    correlations.
--   `plot_residual_diagnostics(model, out_dir)`: creates residual
-    diagnostic plots for a fitted linear regression model.
--   `plot_roc_curves(curves, out_dir)`: plots ROC curves when
-    false-positive rates, true-positive rates, and AUC values are
-    supplied.
--   `plot_odds_ratios(table, out_dir)`: creates a forest plot from an
-    odds-ratio table containing estimate and confidence-interval
-    columns.
-
-When run directly, `eda.py` loads and cleans the dataset, prints
-descriptive and group summaries, and saves the histogram, boxplot,
-bar-chart, and correlation-heatmap figures under `output/figures/`.
-
-## 6. Statistical Models: `models.py`
-
-The supplied `models.py` defines:
-
--   `RegressionModel`: a base class that stores feature names and model
-    results, fits a Statsmodels model through a subclass implementation,
-    and provides coefficient summaries, standardized coefficients, AIC,
-    and prediction-related interface methods.
--   `LinearRegressionModel`: an ordinary least squares (OLS)
-    implementation using `statsmodels.api.OLS`.
-
-The linear regression implementation stores fitted values, residuals,
-R-squared, adjusted R-squared, the F-statistic and its p-value,
-estimated error variance, leverage, studentized residuals, and Cook's
-distance. These values support model summaries and regression
-diagnostics.
-
-The supplied `models.py` file contains the OLS linear regression
-implementation. It does **not** define a Logistic Regression class in
-the uploaded version. The separate `evaluation.py` described below uses
-scikit-learn Logistic Regression for binary classification.
-
-## 7. Classification Model Evaluation: `evaluation.py`
-
-The separate evaluation script uses scikit-learn's `LogisticRegression`
-classifier to predict `TenYearCHD`.
-
-Its workflow is:
-
-1.  Load and clean the dataset using `load_data()` and `clean_data()`.
-2.  Separate the 15 predictor columns from the `TenYearCHD` target.
-3.  Split the observations into training and testing sets using an 80/20
-    split, `random_state=42`, and stratification by the target.
-4.  Standardize predictor values and fit Logistic Regression in a
-    scikit-learn pipeline.
-5.  Use `class_weight="balanced"` to account for the unequal class
-    frequencies during classifier training.
-6.  Generate class predictions and predicted probabilities for the test
-    set.
-7.  Calculate accuracy, precision, recall, F1-score, and ROC-AUC.
-8.  Print a confusion matrix and classification report.
-9.  Save a confusion-matrix plot, an ROC curve, and a CSV containing the
-    metric scores.
-
-The evaluation script writes:
-
--   `output/model_evaluation.csv`
--   `output/figures/confusion_matrix.png`
--   `output/figures/roc_curve_evaluation.png`
-
-The 0.5 probability threshold is the default threshold used by
-scikit-learn's `predict()` method. For an imbalanced medical-risk
-dataset, precision and recall should be considered alongside accuracy.
-The threshold should be selected with care based on the project's goals
-and validation data.
-
-**Important methodological note:** In the supplied `data_loader.py`,
-median imputation occurs in `clean_data()`. Since `evaluation.py` calls
-`clean_data()` before the train/test split, the imputation medians are
-calculated using the full dataset. This can cause data leakage. For a
-stricter evaluation, split the raw data first and fit imputation and
-scaling only on the training data, for example by using a scikit-learn
-preprocessing pipeline. Do not interpret the test metrics as a fully
-leakage-free estimate until this is addressed.
-
-## 8. Installation
-
-Use Python 3.10 or a compatible Python version supported by the
-installed package versions.
-
-It is recommended to create and activate a virtual environment.
-
-### Windows PowerShell
-
-``` powershell
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-```
-
-### Install dependencies
-
-``` bash
-python -m pip install pandas numpy matplotlib seaborn scipy statsmodels scikit-learn
-```
-
-If your project has a `requirements.txt` file, you can install
-dependencies with:
-
-``` bash
-python -m pip install -r requirements.txt
-```
-
-The uploaded project files do not include a `requirements.txt`; the
-package installation command above lists the libraries used by the
-supplied Python modules and the evaluation script.
-
-## 9. How to Run the Project
-
-Run commands from the project root directory (the folder containing
-`data_loader.py`).
-
-### Step 1: Check and clean the dataset
-
-``` bash
-python data_loader.py
-```
-
-This prints the missing-value report and cleaning report, checks the
-remaining missing values, and saves the cleaned dataset to
-`output/framingham_clean.csv`.
-
-### Step 2: Run exploratory data analysis
-
-``` bash
-python eda.py
-```
-
-This prints descriptive statistics and group summaries and generates EDA
-plots in `output/figures/`.
-
-### Step 3: Run model evaluation
-
-After creating `evaluation.py` in the project root and placing the
-dataset at `dataset/fhs.csv`, run:
-
-``` bash
-python evaluation.py
-```
-
-This trains and evaluates the Logistic Regression classifier and saves
-the evaluation metrics and figures.
-
-`models.py` defines model classes and is imported by other project code;
-it does not need to be run as a separate step for the evaluation script
-above.
-<img width="685" height="542" alt="image" src="https://github.com/user-attachments/assets/772d4ba4-394c-43d5-b0c9-c7eb1a200681" />
-<img width="988" height="748" alt="image" src="https://github.com/user-attachments/assets/489a6911-bb70-4733-a9e8-6c434066a56f" />
-<img width="702" height="547" alt="image" src="https://github.com/user-attachments/assets/a8d14064-d16a-4c7e-a593-c94307e97936" />
-<img width="1200" height="877" alt="image" src="https://github.com/user-attachments/assets/1a0cbc52-f778-4b67-a021-17e5aecc8bec" />
-
-
-## 10. Understanding the Evaluation Metrics
-
-  -----------------------------------------------------------------------
-  Metric                              Meaning
-  ----------------------------------- -----------------------------------
-  Accuracy                            Fraction of test observations
-                                      classified correctly.
-
-  Precision                           Of observations predicted as CHD,
-                                      the fraction that actually belong
-                                      to the CHD class.
-
-  Recall (sensitivity)                Of actual CHD observations, the
-                                      fraction detected by the
-                                      classifier.
-
-  F1-score                            Harmonic mean of precision and
-                                      recall.
-
-  ROC-AUC                             Measures how well predicted
-                                      probabilities rank positive cases
-                                      above negative cases across
-                                      classification thresholds.
-
-  Confusion matrix                    Shows true negatives, false
-                                      positives, false negatives, and
-                                      true positives.
-  -----------------------------------------------------------------------
-
-For this dataset, the positive class is `TenYearCHD = 1`. A high
-accuracy score alone can be misleading because the dataset contains
-substantially more non-CHD observations than CHD observations.
-
-## 11. Output Summary
-
-After running the scripts, the generated output may look like this:
-
-``` text
-output/
-├── framingham_clean.csv
-├── model_evaluation.csv
-└── figures/
-    ├── histograms.png
-    ├── boxplots_by_chd.png
-    ├── chd_rate_by_factor.png
-    ├── correlation_heatmap.png
-    ├── confusion_matrix.png
-    └── roc_curve_evaluation.png
-```
-
-The residual-diagnostic and odds-ratio plotting functions are available
-in `eda.py`, but those figures are only generated when the corresponding
-functions are called with an appropriate fitted model or odds-ratio
-table.
-
-## 12. Author and Project Information
-
--   Project: Framingham Heart Study -- 10-Year CHD Risk Analysis
--   Group: Group 15 
--   Dataset: Framingham Heart Study CSV supplied with the project
--   Authors: Zack Gao, Vedhesh Kamaraj, Likith Kanumuri
+### Modules
+
+| Module | Main contents |
+|---|---|
+| `data_loader.py` | Column constants; `DataValidationError`; `load_data`, `validate_columns`, `missing_value_report`, `clean_data`, `numeric_columns`, |
+| `eda.py` | `descriptive_stats`, `group_summary`, `plot_histograms`, `plot_boxplots`, `plot_bar_charts`, `plot_correlation_heatmap`, `plot_simple_regression` (scatter plot with fitted line and 95% confidence band) |
+| `models.py` | `RegressionModel` (parent class), `LinearRegressionModel`, `LogisticRegressionModel`; `significance_stars`, `compute_vif`, `stepwise_selection`, `backward_eliminate`, `save_text_to_pdf` |
+| `evaluation.py` | `kfold_indices` (generator), `regression_metrics`, `confusion_matrix`, `classification_metrics`, `k_fold_cross_validate`, `cv_table` |
+| `main.ipynb` | 1. Load and clean. 2. EDA. 3. Linear regression of `sysBP` (simple, multiple, VIF, cross-validation). 4. Logistic regression of `TenYearCHD` and feature selection. 5. Cross-validation, Pytest |
+
+---
+
+## 3. Dependencies and Environment
+
+| Item | Version used |
+|---|---|
+| Python | 3.11 (tested with 3.11.16; 3.11 or newer recommended) |
+| numpy | 2.4 |
+| pandas | 3.1 |
+| matplotlib | 3.11 |
+| seaborn | 0.13 |
+| scipy | 1.17 |
+| statsmodels | 0.15 |
+| pytest | 9.2 |
+| ipykernel | 7.4 |
+
+
+**Jupyter kernel:** `main.ipynb` uses the **Python 3 (ipykernel)** kernel (kernel
+name `python3`, Python 3.11). Run it with the kernel from the project's `.venv`
+virtual environment, so the notebook uses the packages installed below.
+
+### Installation on Windows (PowerShell 7 Recommended)
+
+1. Install Python 3.11 or newer (optional if already installed)
+2. Open PowerShell and go to the project folder:
+   ```powershell
+   cd path/to/aai-551-course-project
+   ```
+3. Create and activate a virtual environment (Optional):
+   ```powershell
+   python -m venv .venv
+   .venv\Scripts\Activate.ps1
+   ```
+   or
+   ```powershell
+   .venv\Scripts\activate
+   ```
+   If PowerShell blocks the activation script, run this once, then activate again:
+   ```powershell
+   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+   ```
+4. Install the dependencies:
+   ```powershell
+   python -m pip install --upgrade pip
+   python -m pip install -r requirements.txt
+   ```
+5. Register the environment as a Jupyter kernel:
+   ```powershell
+   python -m ipykernel install --user --name cardiorisk --display-name "cardio-analysis"
+   ```
+6. Install Jupyter (optional if already installed)
+   ```powershell
+   python -m pip install notebook
+   ```
+
+### Installation on macOS
+
+1. Install Python 3.11 or newer (optional if already installed)
+2. Go to the project folder:
+   ```bash
+   cd path/to/aai-551-course-project
+   ```
+3. Create and activate a virtual environment (optional):
+   ```bash
+   python3 -m venv .venv
+   source .venv/bin/activate
+   ```
+4. Install the dependencies:
+   ```bash
+   python -m pip install --upgrade pip
+   python -m pip install -r requirements.txt
+   ```
+5. Register the environment as a Jupyter kernel (optional if without venv):
+   ```bash
+   python -m ipykernel install --user --name cardiorisk --display-name "cardio-analysis"
+   ```
+6. Install Jupyter (optional if already installed)
+   `python -m pip install notebook`.
+
+---
+
+## 4. How to Run the Program
+
+**Run everything from the project root folder** (the folder containing `data_loader.py`). 
+
+The data and output paths (`./dataset/fhs.csv`, `./output`) are 
+relative to that folder. 
+
+Activate the virtual environment first (optional if without venv)
+
+Windows
+`.venv\Scripts\Activate.ps1`
+
+Mac
+`source .venv/bin/activate`.
+
+### Run the main notebook
+
+**In PyCharm**
+1. Open the project folder.
+2. Settings -> Python -> Interpreter: choose the `.venv` interpreter.
+3. Open `main.ipynb` and click **Run All**.
+
+**In the browser (Jupyter Notebook)**
+1. From the project root, with the environment active, run:
+   ```bash
+   jupyter notebook main.ipynb
+   ```
+2. Kernel -> Change Kernel -> **cardio-analysis**.
+3. Run -> Run All Cells.
+
+The main notebook does the following:
+1. Loads `dataset/fhs.csv`, prints the missing-value report, cleans the data and saves
+   `output/framingham_clean.csv`.
+2. Shows descriptive statistics and saves four EDA figures to `output/figures/`.
+3. Fits the simple (`sysBP ~ age`) regression and plots it, fits the multiple linear regression, checks VIF,
+   cross-validates both models and picks the better one.
+4. Fits the full logistic regression for `TenYearCHD` and runs backward elimination by AIC.
+5. Cross-validates the logistic model at thresholds 0.5 and 0.15.
+6. Runs the pytest from the last cell.
+---
+
+## 5. How the Project Requirements Are Met
+
+### Part 1 (all 10 components required)
+
+| # | Requirement | How our project meets it |
+|---|---|---|
+| 1 | Two related classes with constructors, attributes, methods and instances | `models.py`: the parent class `RegressionModel` has a constructor (`__init__`), attributes (`features`, `target`, `coef`, `p_values`, ...) and methods (`fit`, `summary`, `aic`, `clone`, ...). `LinearRegressionModel` and `LogisticRegressionModel` inherit from it and override `fit_statsmodels`, `predict`, .... The notebook creates and uses instances of both subclasses. |
+| 2 | Two meaningful functions | In `data_loader.py`: `load_data`, `clean_data`, `missing_value_report`; In `models.py`: `compute_vif`, `stepwise_selection`, `backward_eliminate`; In `evaluation.py`: `k_fold_cross_validate`, `classification_metrics`, `regression_metrics`; In `eda.py`: plot functions. |
+| 3 | Two advanced libraries | **pandas** for CSV IO, cleaning and result tables. **NumPy** for arrays. **statsmodels** fits the  models and computes VIF. **matplotlib/seaborn** draw figures and the PDF report. |
+| 4 | Two exception-handling scenarios and two pytest tests | **Exceptions:**  1. `load_data` catches pandas' `EmptyDataError` and raises a `DataValidationError`. `validate_columns` raises `DataValidationError` when columns are missing or there are no rows. A missing file raises `FileNotFoundError`. 2. `confusion_matrix` catches `ValueError`/`TypeError` from non-numeric labels and raises a `TypeError`. Other checks: `NotFittedError` when a model is used before `fit()`; **Pytest** (`tests/test_pytest.py`): `test_load_data_has_expected_shape` and `test_eq_and_lt_operators`. |
+| 5 | Meaningful data I/O | Reads `dataset/fhs.csv`. Writes `output/framingham_clean.csv`, four PNG figures in `output/figures/` and `output/model_demo_results.pdf`. |
+| 6 | Two loops and two if statements | **1. for:** fold loop in `kfold_indices` and `k_fold_cross_validate`, imputation loop in `clean_data`, plot loops in `eda.py`, candidate-feature loops in feature selection. **2. while:** in `stepwise_selection`. **1. if:** `if`/`elif` chain in `significance_stars`, the base cases of `backward_eliminate`, the checks in `validate_columns`, 2. the choice between linear and logistic metrics in `k_fold_cross_validate`. |
+| 7 | Two mutable and two immutable types | **Mutable:** lists (`self.features`, `folds`, `history`), dicts (`coefficients`, `cleaning_report`), sets (feature sets in `stepwise_selection` and `backward_eliminate`). **Immutable:** tuples (`REQUIRED_COLUMNS`, `PREDICTORS`, `BINARY_COLUMNS`), strings (`TARGET`, model names), ints and floats (`n_obs`, AIC, metrics). |
+| 8 | `__str__()` and one more operator overload | `RegressionModel.__str__` prints an R-style coefficient table with significance stars and fit statistics. `__eq__` treats two models as equal if they have the same feature set and coefficients. `__lt__` ranks models by cross-validation error (falling back to AIC), so `sorted(models)[0]` is the best model. |
+| 9 | Docstrings, header information and comments | Every module starts with a docstring header. Each class and function has a docstring directly below its definition, and inline comments explain the statistical steps. |
+| 10 | `__name__` | `data_loader.py`, `eda.py`, `models.py` and `evaluation.py` each end with `if __name__ == "__main__":` and a short test. Each file works both as an import and as a script. |
+
+### Part 2 (at least 4 required; 6 implemented)
+
+| # | Component | Where we applied it |
+|---|---|---|
+| 1 | Comprehension | Generator expression building `PREDICTORS` and list comprehensions in `validate_columns` and `numeric_columns` (`data_loader.py`); dict comprehension in `cv_table` (`evaluation.py`). |
+| 2 | Built-in modules | `math` (`math.isclose` in `__eq__`, `math.sqrt` for RMSE). |
+| 3 | Generator function | `kfold_indices` in `evaluation.py` yields `(train, test)` index pair per fold. |
+| 4 | Special function | `zip` pairs coefficient names with estimates (`RegressionModel.coefficients`) and pairs axes with columns in every plot function. |
+| 5 | Set operations | `stepwise_selection` and `backward_eliminate` use set difference (`features - {feature}`), union (`current \| {feature}`). |
+| 6 | Recursion | `backward_eliminate` removes the feature which has lowers AIC, calls itself on the smaller set until AIC stops improving. |
+
+---
+
+## 6. Results Summary
+
+These results come from the saved run of `main.ipynb`:
+
+- **Linear regression (`sysBP`):** the full multiple-regression model has a lower 10-fold
+  cross-validated RMSE than the simple `sysBP ~ age` model, so `sorted()` selects it as
+  the best linear model.
+- **Logistic regression (`TenYearCHD`):** backward elimination by AIC keeps `male`,
+  `age`, `cigsPerDay`, `prevalentStroke`, `prevalentHyp`, `totChol`, `sysBP` and
+  `glucose`.
+- **Threshold choice:** because only about 15% of participants develop CHD, a 0.5
+  threshold can not predict CHD well. With a 0.15 threshold, 10-fold cross-validation gives
+  about 67% accuracy, 68% sensitivity and 27% precision. That trade-off fits screening,
+  since missing a true case (false negative) is much worse than a false positive alert.
+
+---
+
+## 7. Authors and Contributions
+
+Likith Kanumuri (lkanumur@stevens.edu, 20039418): 
+Evaluations and documentation.
+
+Vedhesh Kamaraj (vanandha@stevens.edu, 20032947):
+Regression models, presentation preparation, recording and editing.
+
+Zack Gao (zgao33@stevens.edu, 20041581):
+Data loading, EDA, Regression models, evaluation. 
+
+## 8. Project Video - YouTube Unlisted Link
+https://youtu.be/jmqU3VMu3Eg?si=sqs3fUZSRFGyPrSv
+

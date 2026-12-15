@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from data_loader import PREDICTORS, TARGET, clean_data, load_data
-from temp.models_final import LogisticRegressionModel
+from models import LogisticRegressionModel
 
 
 # Fold generation
@@ -52,9 +52,22 @@ def regression_metrics(y_true, y_pred):
 
 # Confusion matrix
 def confusion_matrix(y_true, y_pred):
-    """Confusion matrix as a dict."""
-    y_true = np.asarray(y_true).astype(int)
-    y_pred = np.asarray(y_pred).astype(int)
+    """Confusion matrix as a dict.
+
+    Raises:
+    TypeError
+        If y_true or y_pred cannot be converted to integer labels.
+    ValueError
+        If y_true and y_pred have different lengths.
+    """
+    try:
+        y_true = np.asarray(y_true).astype(int)
+        y_pred = np.asarray(y_pred).astype(int)
+    except (ValueError, TypeError) as exc:
+        # Counting with non-numeric labels would give wrong results
+        raise TypeError("y_true and y_pred must contain numeric 0/1 labels.") from exc
+    if y_true.shape != y_pred.shape:
+        raise ValueError(f"y_true and y_pred differ in length")
     return {
         "tn": int(np.sum((y_true == 0) & (y_pred == 0))),
         "fp": int(np.sum((y_true == 0) & (y_pred == 1))),
@@ -116,6 +129,24 @@ def cv_table(results):
     for name, res in results.items():
         rows[name] = {m: f"{res['mean'][m]:.4f} +- {res['std'][m]:.4f}" for m in res["mean"]}
     return pd.DataFrame(rows).T
+
+# Save model results
+def model_results_frame(models: dict):
+    """Stack the coefficient tables of fitted models into one frame."""
+    frames = []
+    for label, model in models.items():
+        table = model.summary().rename(columns={"t_value": "statistic", "z_value": "statistic"})
+        table.insert(0, "model", label)
+        table["model_type"] = type(model).__name__
+        frames.append(table.reset_index())
+    return pd.concat(frames, ignore_index=True)
+
+
+def save_model_results(models, path = "./output/model_results.csv"
+                       ):
+    """Write the coefficient tables of models to CSV."""
+    model_results_frame(models).to_csv(path, index=False, lineterminator="\n")  # LF on every OS
+    return path
 
 
 if __name__ == "__main__":

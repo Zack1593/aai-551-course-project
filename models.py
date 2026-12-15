@@ -194,6 +194,7 @@ class RegressionModel:
         header = f"{'term':<16}{'estimate':>12}{'std.err':>12}{self.stat_name + ' value':>10}{'p-value':>12}"
         line = "-" * (len(header) + 4)
         lines = [type(self).__name__ + ": " + self.name, header, line]
+        # Loop over coefficients and append
         for i in range(len(self.coef)):
             stars = significance_stars(self.p_values[i])
             lines.append(f"{self.param_names[i]:<16}{self.coef[i]:>12.5f}{self.std_err[i]:>12.5f}"
@@ -278,3 +279,211 @@ class LinearRegressionModel(RegressionModel):
                 f"sigma = {math.sqrt(self.sigma2):.3f}",
                 f"F = {self.f_stat:.2f} (p = {self.f_p_value:.3g})",
                 f"AIC = {self.aic:.2f}"]
+
+
+# ================================ Logistic regression
+class LogisticRegressionModel(RegressionModel):
+    """
+    Logistic regression for a 0/1 outcome.
+    Uses statsmodels Logit, fitted by maximum likelihood
+    """
+
+    stat_name = "z"
+    max_iter = 100
+
+    def fit_statsmodels(self, design, y):
+        """Fit logistic regression."""
+        return sm.Logit(y, design).fit(method="newton", maxiter=self.max_iter, disp=False)
+
+    def save_extra_results(self, y):
+        """Store deviance, pseudo R-squared and convergence information."""
+        res = self.results
+        self.converged = res.mle_retvals["converged"]
+        self.n_iter = res.mle_retvals["iterations"]
+        self.deviance = -2 * res.llf
+        self.null_deviance = -2 * res.llnull
+        self.pseudo_r2 = res.prsquared  # McFadden R²
+        self.fitted_values = np.asarray(res.predict())
+
+    def predict_proba(self, X):
+        """Return the probability that the outcome is 1 for each row of X."""
+        self.check_fitted()
+        prob = self.results.predict(self.add_intercept(self.get_X(X)))
+        return np.clip(prob, 1e-15, 1 - 1e-15)
+
+    def predict(self, X, threshold=0.5):
+        """Return 0/1 predictions: 1 when the probability is at least threshold."""
+        if threshold <= 0 or threshold >= 1:
+            raise ValueError("threshold must be between 0 and 1.")
+        return (self.predict_proba(X) >= threshold).astype(int)
+
+    def fit_statistics(self):
+        """Numbers printed under the coefficient table."""
+        return ["n = " + str(self.n_obs),
+                f"null deviance = {self.null_deviance:.2f}",
+                f"residual deviance = {self.deviance:.2f}",
+                f"McFadden R-squared = {self.pseudo_r2:.4f}",
+                f"AIC = {self.aic:.2f}",
+                f"iterations = {self.n_iter}"]
+
+
+# ================================ Multicollinearity & feature selection
+def compute_vif(df, cols):
+    """Variance inflation factor (VIF) for each column.
+    VIF = 1 / (1 - R-squared)
+    A VIF above 5 suggests that column is strongly collinear
+    """
+    cols = list(cols)
+    if len(cols) < 2:
+        raise ValueError("VIF needs at least two columns.")
+    # Intercept column is required
+    design = sm.add_constant(df[cols].to_numpy(dtype=float), has_constant="add")
+    vifs = {}
+    for i in range(len(cols)):
+        vifs[cols[i]] = variance_inflation_factor(design, i + 1)
+    return pd.Series(vifs, name="VIF").sort_values(ascending=False)
+
+
+def in_column_order(features, X):
+    """Return the list of features. In the same order as X."""
+    return [col for col in X.columns if col in features]
+
+# Akaike Information Criterion
+def fit_aic(model_class, features, X, y, target):
+    """Fit a model on the given features. Return AIC."""
+    model = model_class(in_column_order(features, X), target)
+    model.fit(X, y)
+    return model.aic
+
+
+def backward_eliminate(features, X, y, model_class=LinearRegressionModel, target="y",
+                       current_aic=None, history=None):
+    """Recursive backward elimination by AIC.
+
+    Try removing each feature.
+    If the best removal lowers AIC, remove that feature and call the function again on the smaller set.
+    Stop when no removal improves AIC.
+
+    Returns
+        selected_features,
+        final_aic,
+        history: list of (removed_feature, aic_after_removal)
+    """
+    features = set(features)
+    if history is None:
+        history = []
+    if current_aic is None:
+        current_aic = fit_aic(model_class, features, X, y, target)
+    if len(features) == 1:  # base case: only one feature left
+        return in_column_order(features, X), current_aic, history
+
+    # Find the feature with removal gives the lowest AIC
+    best_feature = None
+    best_aic = math.inf
+    for feature in features:
+        aic = fit_aic(model_class, features - {feature}, X, y, target)  # set difference
+        if aic < best_aic:
+            best_feature = feature
+            best_aic = aic
+
+    if best_aic >= current_aic:  # base case: no improvement
+        return in_column_order(features, X), current_aic, history
+
+    history.append((best_feature, best_aic))
+    return backward_eliminate(features - {best_feature}, X, y, model_class, target, best_aic, history)
+
+
+def stepwise_selection(X, y, candidates, model_class=LinearRegressionModel, target="y", start=None):
+    """Stepwise AIC selection in both directions
+
+    Each round try adding every unused feature and dropping every current feature,
+    then makes the single change that lowers AIC the most.
+    While loop stops when no change lowers AIC.
+
+    Returns:
+        selected_features
+        final_aic
+        history: list of (action, feature, aic)
+    """
+    all_features = set(candidates)
+    if start is None:
+        current = set(all_features)
+    else:
+        current = set(start)
+    current_aic = fit_aic(model_class, current, X, y, target)
+    history = []
+
+    improved = True
+    while improved:
+        best_action = None
+        best_feature = None
+        best_aic = current_aic
+
+        # Try add each feature not in the model
+        for feature in all_features - current:
+            aic = fit_aic(model_class, current | {feature}, X, y, target)  # set union
+            if aic < best_aic:
+                best_action, best_feature, best_aic = "add", feature, aic
+
+        # Try drop each feature in the model
+        if len(current) > 1:
+            for feature in current:
+                aic = fit_aic(model_class, current - {feature}, X, y, target)
+                if aic < best_aic:
+                    best_action, best_feature, best_aic = "drop", feature, aic
+
+        if best_action is None:
+            improved = False
+        else:
+            if best_action == "add":
+                current.add(best_feature)
+            else:
+                current.remove(best_feature)
+            current_aic = best_aic
+            history.append((best_action, best_feature, best_aic))
+
+    return in_column_order(current, X), current_aic, history
+
+
+def save_text_to_pdf(text, path, lines_per_page=45):
+    """Write plain text to a PDF file"""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines = text.splitlines()
+    with PdfPages(path) as pdf:
+        for start in range(0, len(lines), lines_per_page):
+            page_text = "\n".join(lines[start:start + lines_per_page])
+            fig = plt.figure(figsize=(11, 8.5))  # US letter landscape
+            fig.text(0.05, 0.95, page_text, family="monospace", fontsize=8, va="top")
+            pdf.savefig(fig)
+            plt.close(fig)
+    return path
+
+
+if __name__ == "__main__":
+    # Small demo on test data (known true coefficients).
+    rng = np.random.default_rng(0)
+    n = 1000
+    demo = pd.DataFrame({"x1": rng.normal(size=n), "x2": rng.normal(size=n),
+                         "noise": rng.normal(size=n)})
+    demo["y"] = 2.0 + 1.5 * demo["x1"] - 0.7 * demo["x2"] + rng.normal(scale=0.5, size=n)
+    demo["event"] = rng.binomial(1, sigmoid(-0.5 + 1.2 * demo["x1"]))
+
+    ols = LinearRegressionModel(["x1", "x2", "noise"], "y").fit(demo, demo["y"])
+    logit = LogisticRegressionModel(["x1", "x2"], "event").fit(demo, demo["event"])
+    kept = backward_eliminate(["x1", "x2", "noise"], demo, demo["y"])[0]
+
+    # Build the report, print and save to PDF
+    parts = [
+        str(ols),
+        "",
+        str(logit),
+        "",
+        "VIF:",
+        str(compute_vif(demo, ["x1", "x2", "noise"])),
+        f"Backward elimination keeps: {kept}",
+    ]
+    report = "\n".join(parts)
+    print(report)
+    save_text_to_pdf(report, f"{OUTPUT_PATH}/model_demo_results.pdf")
+    print("\nPdf saved to ./output")

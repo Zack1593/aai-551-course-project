@@ -1,13 +1,11 @@
-
-# Author: Group 15
-# Date finished: 2026-11
-# Purpose: Reads the raw Framingham CSV,
-#         checks that it has the expected schema
-#         Removes physiologically implausible records and fills missing values with medians\
-# Filename: data_loader.py
-
-
-from pathlib import Path
+"""
+Author: Group 15
+Date finished: 2026-11
+    Purpose: Reads the raw Framingham CSV,
+    checks that it has the expected schema
+    Fills missing values with medians\
+Filename: data_loader.py
+"""
 
 import pandas as pd
 
@@ -37,20 +35,6 @@ BINARY_COLUMNS = (
 CONTINUOUS_COLUMNS = (
     "age", "cigsPerDay", "totChol", "sysBP", "diaBP", "BMI", "heartRate", "glucose",
 )
-
-# Physiologically plausible (low, high) range for each column
-VALID_RANGES = {
-    "age": (20, 100),
-    "education": (1, 4),
-    "cigsPerDay": (0, 100),
-    "totChol": (80, 700),  # mg/dL
-    "sysBP": (60, 300),  # mmHg
-    "diaBP": (30, 200),  # mmHg
-    "BMI": (10, 70),  # kg/m^2
-    "heartRate": (30, 220),  # beats/min
-    "glucose": (40, 500),  # mg/dL
-    **{col: (0, 1) for col in BINARY_COLUMNS},
-}
 
 
 class DataValidationError(Exception):
@@ -86,7 +70,7 @@ def load_data(path=DATASET_PATH):
 
 
 def validate_columns(df, required=REQUIRED_COLUMNS):
-    """Check if `df` has missing columns."""
+    """Check missing columns."""
     missing = [col for col in required if col not in df.columns]
     if missing:
         raise DataValidationError(f"Missing required column(s): {', '.join(missing)}")
@@ -109,7 +93,7 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     """Return a cleaned copy of the Framingham data with no missing values.
 
     1. Drop exact duplicate rows.
-    5. Binary and ordinal columns are cast back to integers.
+    2. Binary and ordinal columns are cast back to integers.
 
     A summary of what was done is stored in result.attrs["cleaning_report"].
 
@@ -126,14 +110,12 @@ def clean_data(df: pd.DataFrame) -> pd.DataFrame:
     out = out.drop_duplicates()
     report["duplicates_removed"] = n_before - len(out)
 
-    report["values_imputed"] = {col for col, n in out.isna().sum().items() if n > 0}
-
     # median imputation
     for col in numeric_columns(out):
         if out[col].isna().any():
             out[col] = out[col].fillna(out[col].median())
 
-    # restore integer types for categorical codes
+    # Restore integer types
     for col in (*BINARY_COLUMNS, "education"):
         out[col] = out[col].round().astype(int)
 
@@ -150,7 +132,7 @@ def numeric_columns(df: pd.DataFrame):
 
 def save_clean_data(df: pd.DataFrame,
                     path=f"{OUTPUT_PATH}/framingham_clean.csv"):
-    """Write df to CSV and return the path."""
+    """Write df to CSV and return the path. """
     df.to_csv(path, index=False, lineterminator="\n")
     return path
 
