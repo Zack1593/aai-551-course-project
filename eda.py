@@ -1,17 +1,11 @@
-"""
-eda.py: exploratory analysis and diagnostic plots.
-
-Author: Group 15: Zack Gao
-Date: 2026-11
-Purpose: Descriptive statistics, group summaries and every figure CardioRisk
-         produces: histograms, box plots, bar charts, a correlation heatmap,
-         linear-model residual diagnostics, ROC curves and an odds-ratio
-         forest plot. Each plotting function returns the matplotlib Figure
-"""
+# Author: Group 15: Zack Gao
+# Date: 2026-11
+# Purpose:
+#     Descriptive statistics, group summaries and figures
+#     Each plotting function returns the matplotlib or seaborn Figure
+# Filename: eda.py
 
 from pathlib import Path
-from typing import Iterable
-
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd

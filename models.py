@@ -1,16 +1,13 @@
-"""
-models.py - linear and logistic regression models.
-
-Author: Group 15
-Date: 2026-11
-Description:
-    2 Models: linear and logistic regression
-    statsmodels fits the models and computes the statistics
-    summary(): standard errors, test statistics, p-values and AIC.
-    Two models have the same interface.
-    VIF and two AIC feature selection functions
-    (stepwise and recursive backward elimination).
-"""
+# Author: Group 15
+# Date: 2026-11
+# Description:
+#     2 Models: linear and logistic regression
+#     statsmodels fits the models and computes the statistics
+#     summary(): standard errors, test statistics, p-values and AIC.
+#     Two models have the same interface.
+#     VIF and two AIC feature selection functions
+#     (stepwise and recursive backward elimination).
+# Filename: models.py
 
 import math
 from pathlib import Path

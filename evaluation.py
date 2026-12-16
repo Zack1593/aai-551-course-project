@@ -1,13 +1,12 @@
-"""
-Evaluation.py
-Author: Group 15: likith Kanumuri, Zack Gao
-Date: 2026-12
-Purpose: Model-evaluation:
-        k-fold cross-validation,
-        RMSE / R-squared for linear models,
-        accuracy / sensitivity for logistic models,
-        CSV export of model results.
-"""
+# Author: Group 15: likith Kanumuri, Zack Gao
+# Date: 2026-12
+# Purpose: Model-evaluation:
+#     k-fold cross-validation,
+#     RMSE / R-squared for linear models,
+#     accuracy / sensitivity for logistic models,
+#     CSV export of model results.
+# Filename: evaluation.py
+
 
 import math
 import numpy as np
@@ -77,7 +76,7 @@ def confusion_matrix(y_true, y_pred):
 
 
 # For Logistic Regression
-def classification_metrics(y_true, prob, threshold = 0.5):
+def classification_metrics(y_true, prob, threshold=0.5):
     """Accuracy, sensitivity (recall) and precision"""
     y_true = np.asarray(y_true).astype(int)
     prob = np.clip(np.asarray(prob, dtype=float), 1e-15, 1 - 1e-15)
@@ -94,7 +93,7 @@ def classification_metrics(y_true, prob, threshold = 0.5):
 
 
 # Cross-validation
-def k_fold_cross_validate(model, X, y, k = 10, threshold = 0.5):
+def k_fold_cross_validate(model, X, y, k=10, threshold=0.5):
     """
     10 fold cross-validation.
 
@@ -130,6 +129,7 @@ def cv_table(results):
         rows[name] = {m: f"{res['mean'][m]:.4f} +- {res['std'][m]:.4f}" for m in res["mean"]}
     return pd.DataFrame(rows).T
 
+
 # Save model results
 def model_results_frame(models: dict):
     """Stack the coefficient tables of fitted models into one frame."""
@@ -142,8 +142,7 @@ def model_results_frame(models: dict):
     return pd.concat(frames, ignore_index=True)
 
 
-def save_model_results(models, path = "./output/model_results.csv"
-                       ):
+def save_model_results(models, path="./output/model_results.csv"):
     """Write the coefficient tables of models to CSV."""
     model_results_frame(models).to_csv(path, index=False, lineterminator="\n")  # LF on every OS
     return path

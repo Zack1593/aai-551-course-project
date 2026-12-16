@@ -1,11 +1,10 @@
-"""
-Author: Group 15
-Date finished: 2026-11
-    Purpose: Reads the raw Framingham CSV,
-    checks that it has the expected schema
-    Fills missing values with medians\
-Filename: data_loader.py
-"""
+# Author: Group 15: Zack Gao
+# Date: 2026-11
+# Purpose:
+#     Reads the raw Framingham CSV,
+#     checks that it has the expected schema
+#     Fills missing values with medians\
+# Filename: data_loader.py
 
 import pandas as pd
 
