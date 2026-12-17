@@ -6,6 +6,7 @@
 #     Fills missing values with medians\
 # Filename: data_loader.py
 
+from pathlib import Path
 import pandas as pd
 
 # Constants
@@ -46,17 +47,14 @@ def load_data(path=DATASET_PATH):
     """Read the Framingham CSV and check that every required column is present.
 
     Parameters
-    ----------
-    path: str
+        path: str
 
     Returns
-    -------
-    DataFrame" The raw data.
+        DataFrame: The raw data.
 
     Raises
-    ------
-    FileNotFoundError
-    DataValidationError
+        FileNotFoundError
+        DataValidationError
     """
 
     try:
@@ -131,7 +129,10 @@ def numeric_columns(df: pd.DataFrame):
 
 def save_clean_data(df: pd.DataFrame,
                     path=f"{OUTPUT_PATH}/framingham_clean.csv"):
-    """Write df to CSV and return the path. """
+    """Write df to CSV and return the path. Creates the output folder if it does not exist."""
+    folder = Path(path).parent
+    if not folder.exists():
+        folder.mkdir(parents=True)  # Creates any missing parent folders
     df.to_csv(path, index=False, lineterminator="\n")
     return path
 
